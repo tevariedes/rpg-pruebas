@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Domain;
 using Application;
@@ -6,16 +7,17 @@ namespace Infrastructure
 {
     public class BattleController : MonoBehaviour
     {
-        [Header("Config")]
-        public string playerName = "Héroe";
-        public int playerMaxHP = 100;
-        public int playerAttack = 20;
-        public int playerDefense = 5;
+        [Header("Player")]
+        public string playerName   = "Héroe";
+        public int playerMaxHP     = 100;
+        public int playerAttack    = 20;
+        public int playerDefense   = 5;
 
-        public string enemyName = "Goblin";
-        public int enemyMaxHP = 80;
-        public int enemyAttack = 15;
-        public int enemyDefense = 3;
+        [Header("Enemies")]
+        public List<string> enemyNames   = new() { "Goblin", "Orco" };
+        public List<int>    enemyMaxHPs  = new() { 80, 120 };
+        public List<int>    enemyAttacks = new() { 15, 18 };
+        public List<int>    enemyDefenses= new() { 3, 6 };
 
         [Header("References")]
         public BattleUI battleUI;
@@ -25,13 +27,18 @@ namespace Infrastructure
         private void Start()
         {
             var player = new Character(playerName, playerMaxHP, playerAttack, playerDefense);
-            var enemy = new Character(enemyName, enemyMaxHP, enemyAttack, enemyDefense);
-            _battleManager = new BattleManager(player, enemy);
 
-            battleUI.attackButton.onClick.AddListener(() => OnPlayerAction(BattleAction.Attack));
-            battleUI.defendButton.onClick.AddListener(() => OnPlayerAction(BattleAction.Defend));
+            var enemies = new List<Character>();
+            for (int i = 0; i < enemyNames.Count; i++)
+                enemies.Add(new Character(enemyNames[i], enemyMaxHPs[i], enemyAttacks[i], enemyDefenses[i]));
 
-            battleUI.UpdateCharacterUI(player, enemy);
+            _battleManager = new BattleManager(player, enemies);
+
+            battleUI.attackButton.onClick.AddListener(()    => OnPlayerAction(BattleAction.Attack));
+            battleUI.attackAllButton.onClick.AddListener(() => OnPlayerAction(BattleAction.AttackAll));
+            battleUI.defendButton.onClick.AddListener(()    => OnPlayerAction(BattleAction.Defend));
+
+            battleUI.UpdateCharacterUI(player, enemies);
             battleUI.AppendLog("¡La batalla comienza!");
         }
 
@@ -42,7 +49,7 @@ namespace Infrastructure
             BattleResult result = _battleManager.ProcessTurn(action);
 
             LogResult(result);
-            battleUI.UpdateCharacterUI(_battleManager.Player, _battleManager.Enemy);
+            battleUI.UpdateCharacterUI(_battleManager.Player, _battleManager.Enemies);
 
             if (result.Outcome != BattleOutcome.Ongoing)
             {
@@ -55,17 +62,27 @@ namespace Infrastructure
 
         private void LogResult(BattleResult result)
         {
-            string playerActionText = result.PlayerAction == BattleAction.Attack
-                ? $"{_battleManager.Player.Name} ataca → {result.DamageToEnemy} daño al {_battleManager.Enemy.Name}"
-                : $"{_battleManager.Player.Name} se defiende";
-
-            string enemyActionText = result.EnemyAction == BattleAction.Attack
-                ? $"{_battleManager.Enemy.Name} ataca → {result.DamageToPlayer} daño al {_battleManager.Player.Name}"
-                : $"{_battleManager.Enemy.Name} se defiende";
-
             battleUI.AppendLog("--- Turno ---");
-            battleUI.AppendLog(playerActionText);
-            battleUI.AppendLog(enemyActionText);
+
+            // Acción del jugador
+            if (result.PlayerAction == BattleAction.Defend)
+            {
+                battleUI.AppendLog($"{_battleManager.Player.Name} se defiende");
+            }
+            else
+            {
+                foreach (var kv in result.DamageToEnemies)
+                    battleUI.AppendLog($"{_battleManager.Player.Name} ataca a {kv.Key.Name} → {kv.Value} daño");
+            }
+
+            // Acción de cada enemigo
+            foreach (var er in result.EnemyResults)
+            {
+                if (er.Action == BattleAction.Defend)
+                    battleUI.AppendLog($"{er.Enemy.Name} se defiende");
+                else
+                    battleUI.AppendLog($"{er.Enemy.Name} ataca → {er.DamageToPlayer} daño al {_battleManager.Player.Name}");
+            }
         }
     }
 }
